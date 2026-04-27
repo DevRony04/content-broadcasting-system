@@ -1,295 +1,137 @@
-# Content Broadcasting System (CBS)
+# 📺 Content Broadcasting System (CBS)
 
-A production-ready Node.js backend for managing, approving, and broadcasting educational content on a time-based rotation schedule.
+![Node.js](https://img.shields.io/badge/Node.js-20+-green.svg?logo=node.js)
+![Express.js](https://img.shields.io/badge/Express.js-Fast-lightgrey.svg?logo=express)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-blue.svg?logo=postgresql)
+![Prisma ORM](https://img.shields.io/badge/Prisma-ORM-1B222D.svg?logo=prisma)
+![Swagger](https://img.shields.io/badge/Swagger-OpenAPI_3.0-85EA2D.svg?logo=swagger)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-## Prerequisites
+A robust, production-ready Node.js backend for managing, approving, and broadcasting educational content on a deterministic, time-based rotation schedule.
 
-- **Node.js** 20+ ([download](https://nodejs.org/))
-- **PostgreSQL** 14+ running locally or remotely
-- **npm** 9+ (ships with Node.js)
+---
 
-## Installation
+## ✨ Key Features
+
+- **🔐 Role-Based Access Control (RBAC):** Secure authentication with JWT. Segregates capabilities between `TEACHER` and `PRINCIPAL` roles.
+- **📚 Content Management:** Teachers can upload images (JPG/PNG/GIF) with specific scheduling metadata.
+- **✅ Approval Workflow:** Principals can review, approve, or reject uploaded content.
+- **🔄 Deterministic Rotation Algorithm:** A custom, time-based mathematical scheduling algorithm ensures screens globally sync and display the correct live content without stateful sessions.
+- **📖 Interactive API Documentation:** Fully documented via **Swagger (OpenAPI 3.0)**, available at `/api-docs`.
+
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+- **Node.js** 20+
+- **PostgreSQL** 14+
+- **npm** 9+
+
+### Installation
 
 ```bash
-# 1. Clone & enter the project
-cd EduBroadcast
+# 1. Clone the repository
+git clone https://github.com/DevRony04/content-broadcasting-system.git
+cd content-broadcasting-system
 
 # 2. Install dependencies
 npm install
 
-# 3. Configure environment
+# 3. Configure environment variables
 cp .env.example .env
-# Edit .env with your PostgreSQL connection string
+# Edit .env and set your DATABASE_URL
 
-# 4. Generate Prisma client
+# 4. Generate Prisma Client & Run Migrations
 npm run prisma:generate
-
-# 5. Run database migrations
 npm run prisma:migrate
 
-# 6. Seed the database (1 principal, 2 teachers)
+# 5. Seed the database with default users
 npm run seed
 
-# 7. Start the server
+# 6. Start the development server
 npm run dev
 ```
 
-The server starts at `http://localhost:3000`.
-
-## Seeded Users
-
-| Name              | Email                  | Password    | Role      |
-|-------------------|------------------------|-------------|-----------|
-| Dr. Sarah Williams| principal@school.com   | password123 | PRINCIPAL |
-| John Doe          | teacher1@school.com    | password123 | TEACHER   |
-| Jane Smith        | teacher2@school.com    | password123 | TEACHER   |
+The server will start at `http://localhost:3000`.
 
 ---
 
-## API Endpoints
+## 👥 Seeded Users (for testing)
 
-### Health Check
+Upon running `npm run seed`, the following users are created automatically:
 
-```bash
-GET /api/health
-```
-
-### Authentication
-
-#### Register
-```bash
-POST /api/auth/register
-Content-Type: application/json
-
-{
-  "name": "Alice Brown",
-  "email": "alice@school.com",
-  "password": "secret123",
-  "role": "TEACHER"
-}
-```
-
-#### Login
-```bash
-POST /api/auth/login
-Content-Type: application/json
-
-{
-  "email": "teacher1@school.com",
-  "password": "password123"
-}
-```
-
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "token": "eyJhbGciOiJIUzI1NiIs...",
-    "user": {
-      "id": "uuid",
-      "name": "John Doe",
-      "email": "teacher1@school.com",
-      "role": "TEACHER"
-    }
-  },
-  "message": "Login successful"
-}
-```
-
-### Content Management
-
-> All content endpoints require `Authorization: Bearer <token>`
-
-#### Upload Content (TEACHER only)
-```bash
-POST /api/content/upload
-Authorization: Bearer <teacher_token>
-Content-Type: multipart/form-data
-
-Fields:
-  file: <image file>           (required — jpeg/png/gif, max 10MB)
-  title: "Algebra Basics"      (required)
-  subject: "Mathematics"       (required)
-  description: "Chapter 1"     (optional)
-  startTime: "2026-04-27T08:00:00Z"  (optional, ISO-8601)
-  endTime: "2026-04-27T18:00:00Z"    (optional, ISO-8601)
-  rotationDuration: 5                (optional, default 5 minutes)
-```
-
-#### My Uploads (TEACHER only)
-```bash
-GET /api/content/my
-Authorization: Bearer <teacher_token>
-```
-
-#### All Content (PRINCIPAL only)
-```bash
-GET /api/content/all
-Authorization: Bearer <principal_token>
-```
-
-### Approval Workflow
-
-> All approval endpoints require `Authorization: Bearer <principal_token>`
-
-#### Approve Content
-```bash
-PATCH /api/approval/<content_id>/approve
-Authorization: Bearer <principal_token>
-```
-
-#### Reject Content
-```bash
-PATCH /api/approval/<content_id>/reject
-Authorization: Bearer <principal_token>
-Content-Type: application/json
-
-{
-  "reason": "Image quality is too low for broadcast display"
-}
-```
-
-### Broadcast (Public)
-
-> No authentication required
-
-#### Live Content for a Teacher
-```bash
-GET /api/broadcast/live/<teacher_id>
-```
-
-#### Live Content by Subject
-```bash
-GET /api/broadcast/live/<teacher_id>/Mathematics
-```
-
-Response:
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": "uuid",
-      "title": "Algebra Basics",
-      "subject": "Mathematics",
-      "fileUrl": "uploads/abc123-algebra.jpg",
-      "rotationDuration": 5,
-      "uploadedBy": {
-        "id": "uuid",
-        "name": "John Doe"
-      }
-    }
-  ],
-  "message": "Live broadcast content retrieved"
-}
-```
+| Role        | Name               | Email                  | Password      |
+|-------------|--------------------|------------------------|---------------|
+| `PRINCIPAL` | Dr. Sarah Williams | principal@school.com   | `password123` |
+| `TEACHER`   | John Doe           | teacher1@school.com    | `password123` |
+| `TEACHER`   | Jane Smith         | teacher2@school.com    | `password123` |
 
 ---
 
-## Response Format
+## 📚 API Documentation
 
-All endpoints return a consistent JSON envelope:
+This project uses **Swagger UI** for beautiful, interactive API documentation. 
 
-```json
-// Success
-{
-  "success": true,
-  "data": { ... },
-  "message": "Human-readable message"
-}
+Once the server is running, navigate to:  
+👉 **[http://localhost:3000/api-docs](http://localhost:3000/api-docs)**
 
-// Error
-{
-  "success": false,
-  "error": "ERROR_CODE",
-  "message": "Human-readable error message"
-}
+From there, you can view all endpoints, request/response schemas, and interact with the API directly.
+**Tip:** To access protected endpoints, use the `/api/auth/login` endpoint, copy the returned token, and click the green **Authorize** button at the top of the Swagger UI.
+
+---
+
+## 🔄 Content Lifecycle & Rotation Logic
+
+### The Workflow
+```text
+Upload ──> PENDING ──> Approve ──> APPROVED ──> Visible in Live Broadcast
+                   └──> Reject ──> REJECTED ──> Never visible
 ```
+*Only **APPROVED** content within valid `startTime` and `endTime` windows will appear in the broadcast feed.*
 
-## Content Lifecycle
+### Deterministic Rotation Algorithm
+For each subject, approved content rotates automatically:
+1. Items are sorted sequentially by their creation date.
+2. A **base time** is established from the creation date of the first item.
+3. The **total cycle duration** is calculated (summing the `rotationDuration` of all items).
+4. A **current position** is calculated using modular arithmetic: `(currentTime - baseTime) % totalCycle`.
+5. The algorithm walks through the items to determine which item's window the `currentPosition` falls into.
 
-```
-  Upload → PENDING → Approve → APPROVED → Visible in /broadcast/live
-                    → Reject  → REJECTED → Never visible
-```
+This ensures all client displays perfectly synchronize content switches without relying on web sockets or maintaining active server state.
 
-Only **APPROVED** content with valid `startTime` and `endTime` windows appears in broadcast results.
+---
 
-## Rotation Algorithm
+## 📁 Project Architecture
 
-For each subject, approved content rotates based on time:
-
-1. Items sorted by `createdAt` (stable order)
-2. A fixed **epoch** (earliest `startTime`) anchors the cycle
-3. **Total cycle** = sum of all `rotationDuration` values
-4. **Position** = `(now - epoch) % totalCycle`
-5. Walk through items until `position` falls in an item's window
-
-This ensures every client sees the same content at the same time — no session state needed.
-
-## Upload Rules
-
-| Rule          | Value                                |
-|---------------|--------------------------------------|
-| Allowed types | `image/jpeg`, `image/png`, `image/gif` |
-| Max file size | 10 MB (10,485,760 bytes)             |
-| Storage       | `uploads/` directory (local)         |
-| File naming   | `{uuid}-{originalname}`             |
-
-## Assumptions
-
-1. **Single-server deployment** — file uploads are stored locally. For multi-server, use S3 + CDN.
-2. **No email verification** — registration is immediate. Add email confirmation for production.
-3. **Subject is free-text** — no predefined list. Schools can use any subject names.
-4. **Time zones** — all times are stored and compared as UTC. Clients should send ISO-8601 with timezone offset.
-5. **No pagination** — content lists return all records. Add cursor-based pagination for large datasets.
-
-## Known Limitations
-
-1. **No password reset flow** — would need email integration (nodemailer + token).
-2. **No content editing** — once uploaded, content cannot be modified (only approved/rejected).
-3. **No WebSocket push** — broadcast screens poll the API. Add Socket.io for real-time push.
-4. **Local file storage** — not suitable for horizontal scaling. Migrate to cloud storage (S3).
-5. **No rate limiting** — add `express-rate-limit` for production deployment.
-6. **No audit logging** — approval actions are tracked via `approvedById`/`approvedAt` but there's no full audit trail.
-
-## Project Structure
-
-```
+```text
 src/
-├── controllers/
-│   ├── auth.controller.js        # Register & login handlers
-│   ├── content.controller.js     # Upload, list content
-│   ├── approval.controller.js    # Approve / reject
-│   └── broadcast.controller.js   # Public live feed
-├── routes/
-│   ├── auth.routes.js
-│   ├── content.routes.js
-│   ├── approval.routes.js
-│   └── broadcast.routes.js
-├── services/
-│   ├── auth.service.js           # Password hashing, JWT signing
-│   ├── content.service.js        # CRUD for content
-│   ├── approval.service.js       # State machine logic
-│   └── schedule.service.js       # ★ Rotation algorithm
-├── middlewares/
-│   ├── auth.middleware.js        # JWT verification
-│   ├── rbac.middleware.js        # Role check factory
-│   ├── upload.middleware.js      # Multer config
-│   └── validate.middleware.js    # Request validation
-├── utils/
-│   ├── response.util.js         # { success, data, message } helpers
-│   └── errors.util.js           # Custom error classes
+├── config/
+│   └── swagger.js                # OpenAPI 3.0 configuration
+├── controllers/                  # Route handlers (auth, content, approval, broadcast)
 ├── lib/
-│   └── prisma.js                # Singleton Prisma client
-├── prisma/
-│   ├── schema.prisma            # Database schema
-│   └── seed.js                  # Seed data
-├── app.js                       # Express app configuration
-└── server.js                    # Entry point
+│   └── prisma.js                 # Singleton Prisma client instance
+├── middlewares/                  # JWT auth, RBAC, Multer upload, Body validation
+├── prisma/                       
+│   ├── schema.prisma             # Database models
+│   └── seed.js                   # Database seeder
+├── routes/                       # Express route definitions
+├── services/                     # Core business logic & rotation algorithm
+├── utils/                        # Error classes & response formatters
+├── app.js                        # Express application setup & middleware chain
+└── server.js                     # Application entry point
 ```
 
-## License
+---
 
-MIT
+## ⚙️ Technical Constraints & Assumptions
+
+- **Uploads:** Currently uses local file storage (`/uploads`). Accepts `image/jpeg`, `image/png`, `image/gif` up to 10MB. For high-scale production, this should be migrated to AWS S3 or a similar block storage provider.
+- **Timezones:** All times are stored in UTC. Clients must send ISO-8601 formatted date strings.
+- **Data Fetching:** Currently returns all records. Cursor-based pagination should be implemented for large-scale deployments.
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License**.
