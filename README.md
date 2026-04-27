@@ -54,7 +54,7 @@ npm run dev
 ```
 
 The server will start at `http://localhost:3000` (or your configured port).
-Live deployment is available at: `https://content-broadcasting-system-fi5u.onrender.com/`
+Live deployment is available at: 👉 **[https://content-broadcasting-system-fi5u.onrender.com/](https://content-broadcasting-system-fi5u.onrender.com/)**
 
 ---
 
