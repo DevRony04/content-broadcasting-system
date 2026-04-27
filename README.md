@@ -53,7 +53,8 @@ npm run seed
 npm run dev
 ```
 
-The server will start at `http://localhost:3000`.
+The server will start at `http://localhost:3000` (or your configured port).
+Live deployment is available at: `https://content-broadcasting-system-fi5u.onrender.com/`
 
 ---
 
@@ -73,8 +74,8 @@ Upon running `npm run seed`, the following users are created automatically:
 
 This project uses **Swagger UI** for beautiful, interactive API documentation. 
 
-Once the server is running, navigate to:  
-👉 **[http://localhost:3000/api-docs](http://localhost:3000/api-docs)**
+Once the server is running locally or using the live deployment, navigate to:  
+👉 **[https://content-broadcasting-system-fi5u.onrender.com/api-docs](https://content-broadcasting-system-fi5u.onrender.com/api-docs)**
 
 From there, you can view all endpoints, request/response schemas, and interact with the API directly.
 **Tip:** To access protected endpoints, use the `/api/auth/login` endpoint, copy the returned token, and click the green **Authorize** button at the top of the Swagger UI.
