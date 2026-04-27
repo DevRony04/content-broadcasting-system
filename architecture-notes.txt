@@ -1,0 +1,230 @@
+================================================================================
+  CONTENT BROADCASTING SYSTEM (CBS) — ARCHITECTURE NOTES
+================================================================================
+
+1. AUTHENTICATION & RBAC FLOW
+──────────────────────────────────────────────────────────────────────────────────
+
+Request lifecycle for protected endpoints:
+
+  Client → [Express Router]
+              │
+              ▼
+        auth.middleware.js  ← extracts Bearer token from Authorization header
+              │                verifies JWT signature + expiry
+              │                attaches decoded { id, email, role } to req.user
+              │                rejects with 401 if missing / invalid / expired
+              ▼
+        rbac.middleware.js  ← factory: requireRole('PRINCIPAL')
+              │                checks req.user.role against allowed roles
+              │                rejects with 403 if role mismatch
+              ▼
+        [Controller]  →  [Service]  →  [Prisma / DB]
+
+JWT payload structure:
+  {
+    id:    "uuid",        // User.id
+    email: "user@...",    // User.email
+    role:  "TEACHER"      // User.role enum
+  }
+
+Token is signed with JWT_SECRET and expires per JWT_EXPIRES_IN (default 7d).
+
+Public endpoints (/api/auth/*, /api/broadcast/*) skip auth entirely — their
+route files simply don't mount the authenticate middleware.
+
+──────────────────────────────────────────────────────────────────────────────────
+2. UPLOAD HANDLING
+──────────────────────────────────────────────────────────────────────────────────
+
+Flow:  Client (multipart/form-data, field "file")
+          │
+          ▼
+      upload.middleware.js (multer)
+          │
+          ├── fileFilter: reject if MIME ∉ {image/jpeg, image/png, image/gif}
+          │                → 400 ValidationError
+          │
+          ├── limits.fileSize: reject if > 10 MB (10 * 1024 * 1024 bytes)
+          │                    → 400 ValidationError
+          │
+          ├── storage.destination: uploads/ directory (auto-created on startup)
+          │
+          └── storage.filename: "{uuid}-{sanitized-originalname}"
+                                uuid guarantees uniqueness; original name aids
+                                debugging and human readability.
+          ▼
+      content.controller.js
+          │  reads req.file.filename, req.file.mimetype, req.file.size
+          │  builds relative path: "uploads/{filename}"
+          │  passes to content.service → Prisma → DB
+          ▼
+      Content record saved with:
+          fileUrl  = "uploads/abc123-photo.jpg"   (relative path)
+          fileType = "image/jpeg"
+          fileSize = 245760                         (bytes)
+          status   = "PENDING"                      (awaiting approval)
+
+The uploads/ directory is also served statically by Express so files can be
+accessed directly via GET /uploads/{filename}.
+
+──────────────────────────────────────────────────────────────────────────────────
+3. APPROVAL WORKFLOW (State Machine)
+──────────────────────────────────────────────────────────────────────────────────
+
+                        ┌──────────┐
+    Upload ────────────▶│ PENDING  │
+                        └────┬─────┘
+                             │
+              ┌──────────────┴──────────────┐
+              │                             │
+              ▼                             ▼
+        ┌──────────┐                 ┌───────────┐
+        │ APPROVED │                 │ REJECTED  │
+        └──────────┘                 └───────────┘
+
+Rules:
+  • Only PENDING content can be approved or rejected.
+  • Attempting to approve/reject APPROVED or REJECTED content → 400 error.
+  • Approval sets: status=APPROVED, approvedById, approvedAt.
+  • Rejection sets: status=REJECTED, rejectionReason, approvedById, approvedAt.
+  • Only users with role PRINCIPAL can perform approval actions.
+  • Only APPROVED content ever appears in the broadcast API.
+
+──────────────────────────────────────────────────────────────────────────────────
+4. SCHEDULING / ROTATION LOGIC
+──────────────────────────────────────────────────────────────────────────────────
+
+File: src/services/schedule.service.js
+
+Purpose: Given a teacherId (and optional subject), return the ONE content item
+that should be displayed RIGHT NOW for each subject. This powers the digital
+signage / broadcast screen.
+
+Step-by-step:
+
+  1. QUERY: Fetch all Content where:
+       - uploadedById = teacherId
+       - status = APPROVED
+       - startTime IS NOT NULL  AND  startTime <= NOW
+       - endTime   IS NOT NULL  AND  endTime   >= NOW
+
+  2. SUBJECT FILTER (optional):
+       If a subject parameter is provided, add WHERE subject = ?
+
+  3. GROUP: Organize the qualifying items by subject.
+       e.g. { "Maths": [A, B, C], "Science": [D, E] }
+
+  4. ROTATE within each group using modular arithmetic:
+
+       For a single subject group (e.g. "Maths" with items [A, B, C]):
+
+       a) Sort by createdAt ASC — this gives a stable, deterministic order.
+
+       b) totalCycleDuration = A.rotationDuration + B.rotationDuration + C.rotationDuration
+          Example: 5 + 5 + 5 = 15 minutes
+
+       c) epoch = earliest startTime across ALL items in this group
+          This is a FIXED reference point that doesn't shift.
+
+       d) elapsed = (NOW - epoch) in minutes
+          Example: if epoch was 40 minutes ago, elapsed = 40
+
+       e) position = elapsed % totalCycleDuration
+          Example: 40 % 15 = 10
+
+       f) Walk through items in order, subtracting each item's duration:
+            - position=10, A.duration=5  →  10 >= 5 → skip, position=5
+            - position=5,  B.duration=5  →  5 >= 5  → skip, position=0
+            - position=0,  C.duration=5  →  0 < 5   → ★ C is active
+          Return C.
+
+  5. RETURN: One active item per subject. If nothing qualifies → message only.
+
+Edge cases handled:
+  - No approved content → { message: "No content available" }
+  - Approved but missing startTime/endTime → excluded from query
+  - Outside time window → excluded by query
+  - Unknown subject → empty result, not an error
+  - Teacher ID doesn't exist → no records found → message
+  - Single item in group → always returned (skip rotation math)
+
+Why a fixed epoch?
+  Using the earliest startTime as epoch means the rotation is deterministic
+  and consistent across multiple clients — everyone sees the same content at
+  the same wall-clock time, regardless of when they opened the page.
+
+──────────────────────────────────────────────────────────────────────────────────
+5. DATABASE DESIGN DECISIONS
+──────────────────────────────────────────────────────────────────────────────────
+
+• UUIDs for primary keys: avoids sequential ID guessing, safe for URLs.
+
+• Soft relations for approvedBy (optional):
+    Content.approvedById is nullable because content starts as PENDING with
+    no approver. The relation becomes populated only after approval/rejection.
+
+• subject as free-text String (not enum):
+    Schools have diverse curricula. Hardcoding subject names would require
+    schema migrations every time a new subject is added.
+
+• rotationDuration per-content (not per-subject):
+    Allows fine-grained control. Important notices can rotate for 10 minutes
+    while routine content rotates for 3 minutes.
+
+• fileUrl stores a relative path (e.g. "uploads/abc.jpg"):
+    Makes the system portable across environments. The base URL is determined
+    at runtime by the server's host/port configuration.
+
+• Table mapping (@@map):
+    Prisma models use PascalCase (User, Content) but underlying PostgreSQL
+    tables use lowercase plural (users, contents) for conventional SQL.
+
+──────────────────────────────────────────────────────────────────────────────────
+6. SCALABILITY NOTES — ADDING REDIS CACHING
+──────────────────────────────────────────────────────────────────────────────────
+
+The /api/broadcast/live/:teacherId endpoint is the hot path — it's called by
+every display screen, potentially many times per minute. Here's how Redis
+caching would be layered in:
+
+  a) Install ioredis:  npm install ioredis
+
+  b) Create src/lib/redis.js — singleton Redis client.
+
+  c) In schedule.service.js, wrap getActiveContent():
+
+       async function getActiveContent(teacherId, subject) {
+         const cacheKey = `broadcast:${teacherId}:${subject || 'all'}`;
+
+         // Try cache first
+         const cached = await redis.get(cacheKey);
+         if (cached) return JSON.parse(cached);
+
+         // Cache miss — compute from DB
+         const result = await computeActiveContent(teacherId, subject);
+
+         // Cache for a short TTL (e.g. 30 seconds)
+         // Short TTL ensures rotation changes are picked up quickly
+         await redis.setex(cacheKey, 30, JSON.stringify(result));
+
+         return result;
+       }
+
+  d) Cache invalidation:
+       - On content approval/rejection → delete broadcast:* keys for
+         the affected teacher.
+       - Can use Redis pub/sub or key patterns:
+         await redis.del(`broadcast:${teacherId}:*`);
+
+  e) TTL strategy:
+       - 30 seconds: good balance between freshness and performance.
+       - At 5-minute rotation durations, a 30s cache means at most
+         one "stale" rotation boundary per cycle — acceptable trade-off.
+
+  f) Further scaling:
+       - Rate-limit the broadcast endpoint (express-rate-limit).
+       - Add CDN caching headers for static file serving.
+       - Use connection pooling (PgBouncer) for PostgreSQL under load.
+
+================================================================================

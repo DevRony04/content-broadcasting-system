@@ -1,0 +1,66 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────
+
+enum Role {
+  PRINCIPAL
+  TEACHER
+}
+
+enum Status {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ─── Models ─────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(TEACHER)
+  createdAt    DateTime @default(now())
+
+  contents  Content[] @relation("UploadedBy")
+  approvals Content[] @relation("ApprovedBy")
+
+  @@map("users")
+}
+
+model Content {
+  id               String    @id @default(uuid())
+  title            String
+  description      String?
+  subject          String
+  fileUrl          String
+  fileType         String
+  fileSize         Int
+  status           Status    @default(PENDING)
+  rejectionReason  String?
+  startTime        DateTime?
+  endTime          DateTime?
+  rotationDuration Int       @default(5) // minutes
+
+  uploadedById String
+  uploadedBy   User   @relation("UploadedBy", fields: [uploadedById], references: [id])
+
+  approvedById String?
+  approvedBy   User?   @relation("ApprovedBy", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@map("contents")
+}
